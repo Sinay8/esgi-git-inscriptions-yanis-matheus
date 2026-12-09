@@ -40,3 +40,26 @@
   - `bash tests/test-controle.sh` et `bash tests/test-inscriptions.sh` → `OK` sur l'ensemble des scénarios, code de sortie `0`.
 - **Décision GO ou STOP et preuve éventuellement manquante :**
   - **GO** pour la livraison figée sur `livraison-matin` : `portail`, `connexion` et `inscriptions` sont sauvegardés, la restauration est vérifiée sur l'identifiant exact d'`inscriptions` (`INS-20261209-001`), et aucune preuve ne manque. Prochaine vérification prévue : intégration de `tests/test-inscriptions.sh` dans le pipeline CI (`.gitlab-ci.yml`) et traitement des cas de la Partie 2.
+## Partie 2 · Incident Inscriptions (12 h 40)
+
+### Q4 · Hypothèse et reproduction
+
+- **Première hypothèse et vérification prévue :** Le rapport de garde annonce `GO` pour `INS-20261209-001` en `production` alors qu'aucune preuve de restauration n'est trouvée en production. Hypothèse : le contrôle vérifie l'identifiant sans filtrer l'environnement (confondant `recette` et `production`). Vérification : exécuter le contrôle sur `journaux/restaurations-ticket.tsv` avec `production` et inspecter les lignes du journal.
+- **Verdict reproduit et ligne justifiant la décision :** L'exécution du contrôle du matin sur `journaux/restaurations-ticket.tsv` renvoie à tort `GO` (code `0`). Le journal contient deux lignes pour `INS-20261209-001` :
+  - `03:00 production inscriptions INS-20261209-001 ECHEC`
+  - `03:25 recette inscriptions INS-20261209-001 OK`
+  La seule restauration `OK` concerne l'environnement `recette` (alors que l'essai de `03:00` en `production` est en `ECHEC`), ce qui justifie le verdict **STOP** en production.
+
+### Q5 · Répartition, convention et réunion sur incident
+
+- **Convention des 4 valeurs transmises au rapport :** `verdict`, `environnement`, `identifiant`, `raison` passés à `afficher_rapport_decision` dans `scripts/rapport-sauvegardes.sh`.
+- **Contributions et SHA sur `incident` :**
+  - *Yanis BRAUD (`Sinay8`)* — SHA `2bdaaf1, f98ba73, e61be8f` : filtrage strict sur l'environnement demandé (`production`) lors de la recherche de restauration et appel de `afficher_rapport_decision` dans `scripts/verifier-sauvegardes.sh`.
+  - *Matheus MAILLOT--DROULEZ (`Suetham-Origin`)* — SHA `c5b7c6e` : création de `scripts/rapport-sauvegardes.sh` (`afficher_rapport_decision`), test unitaire `tests/test-rapport.sh` (exemples `GO` et `STOP`) et tests d'incident `tests/test-incident.sh` (`restaurations-ticket.tsv` et `restaurations-temoin.tsv`).
+- **Résultats rejoués sur la version réunie (`3c8281c`) :**
+  - `journaux/restaurations-ticket.tsv` : Verdict **`STOP`**, code de sortie `1`, affichage explicite de la preuve manquante pour `INS-20261209-001` en `production`.
+  - `journaux/restaurations-temoin.tsv` : Verdict **`GO`**, code de sortie `0`, affichage de la preuve retenue pour `INS-20261209-001` en `production`.
+
+### Q6 · Décision finale à 12 h 40
+
+- **Décision pour la restauration en production :** **STOP — Ne pas lancer la restauration d'Inscriptions en production** tant qu'un essai de restauration de la sauvegarde `INS-20261209-001` n'a pas été exécuté et validé (`OK`) sur l'environnement `production` (la tentative de `03:00` en `production` est en `ECHEC`, et le `OK` de `03:25` ne porte que sur `recette`).
